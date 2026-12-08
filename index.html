@@ -1,0 +1,74 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Traffic Dashboard</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 720px; margin: auto; padding: 16px; background: #111; color: #eee; }
+  input { width: 70px; padding: 6px; }
+  label { margin-right: 10px; display: inline-block; margin-bottom: 8px; }
+  button { padding: 8px 16px; }
+  .roads { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 16px 0; }
+  .road { border: 1px solid #444; border-radius: 8px; padding: 12px; }
+  .light { display: inline-block; width: 18px; height: 18px; border-radius: 50%; background: red; margin-right: 8px; vertical-align: middle; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { border: 1px solid #444; padding: 8px; text-align: center; }
+</style>
+</head>
+<body>
+<h1>Smart Traffic Dashboard</h1>
+<div id="inputs">
+  <label>North <input id="North" type="number" min="0" max="500" value="50"></label>
+  <label>South <input id="South" type="number" min="0" max="500" value="30"></label>
+  <label>East <input id="East" type="number" min="0" max="500" value="10"></label>
+  <label>West <input id="West" type="number" min="0" max="500" value="20"></label>
+  <button onclick="update()">Calculate</button>
+</div>
+<h3 id="status"></h3>
+<div class="roads" id="roads"></div>
+<h2>Fixed vs Smart (1 hour simulation)</h2>
+<table id="result"></table>
+<script>
+let data, phase = 0, left = 0, yellow = false;
+
+async function update() {
+  const q = new URLSearchParams();
+  for (const d of ['North', 'South', 'East', 'West']) q.set(d, document.getElementById(d).value);
+  data = await (await fetch('/api?' + q)).json();
+  phase = 0; yellow = false; left = data.green[0];
+  document.getElementById('result').innerHTML =
+    '<tr><th></th><th>Fixed timer</th><th>Smart</th></tr>' +
+    row('Average waiting vehicles', 'avgWaiting') +
+    row('Vehicles passed', 'passed') +
+    row('Still waiting at end', 'left');
+  draw();
+}
+
+function row(name, key) {
+  return `<tr><td>${name}</td><td>${data.fixed[key]}</td><td>${data.smart[key]}</td></tr>`;
+}
+
+function draw() {
+  document.getElementById('roads').innerHTML = data.dirs.map((d, i) => {
+    const color = i !== phase ? 'red' : yellow ? 'yellow' : 'lime';
+    return `<div class="road"><span class="light" style="background:${color}"></span><b>${d}</b>
+      <p>Vehicles: ${data.counts[i]}<br>Green time: ${data.green[i]} s</p></div>`;
+  }).join('');
+  document.getElementById('status').textContent =
+    `${data.dirs[phase]}: ${yellow ? 'YELLOW' : 'GREEN'} (${left} s)`;
+}
+
+setInterval(() => {
+  if (!data) return;
+  if (--left <= 0) {
+    if (!yellow) { yellow = true; left = data.yellow; }
+    else { yellow = false; phase = (phase + 1) % 4; left = data.green[phase]; }
+  }
+  draw();
+}, 1000);
+
+update();
+</script>
+</body>
+</html>
